@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   macos:
-    runs-on: macos-latest
+    runs-on: macos-26-intel  # 표준 맥. 애플칩 맥은 붐비면 배정을 못 받는다
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +27,7 @@ jobs:
           if-no-files-found: warn
 
   iphone:
-    runs-on: macos-latest
+    runs-on: macos-26-intel  # 표준 맥. 애플칩 맥은 붐비면 배정을 못 받는다
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
