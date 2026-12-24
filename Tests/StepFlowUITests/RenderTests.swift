@@ -5,7 +5,9 @@ import ImageIO
 import StepFlow
 @testable import StepFlowUI
 
-/// 멈춤·실행 중·끝·거절 화면을 그림으로 만들어 검사하고 PNG 로 남긴다(맥에서만 돈다)
+/// 멈춤·실행 중·끝·거절 화면을 그림으로 만들어 검사하고 PNG 로 남긴다.
+/// 맥의 ImageRenderer 는 입력 칸·스위치·돌아가는 표시를 못 그리고(노란 금지 표시), 글자 크기 설정도 무시한다.
+/// 그래서 볼 그림과 큰 글자 검사는 아이폰 시뮬레이터에서 진짜 창에 올려 찍은 것을 쓴다.
 @MainActor
 final class RenderTests: XCTestCase {
     private func done(_ i: Int, _ text: String) -> StepRecord { StepRecord(index: i, title: ["설계", "실행", "검토"][i], state: .done, result: text) }
@@ -44,9 +46,23 @@ final class RenderTests: XCTestCase {
         .background(dark ? Color(white: 0.1) : Color.white)
         .environment(\.colorScheme, dark ? .dark : .light)
         .environment(\.dynamicTypeSize, large ? .accessibility2 : .large)
+        #if os(iOS)
+        let host = UIHostingController(rootView: page)
+        host.overrideUserInterfaceStyle = dark ? .dark : .light
+        let size = host.sizeThatFits(in: CGSize(width: 390, height: 10_000))
+        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+        window.rootViewController = host
+        window.isHidden = false
+        window.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        return try XCTUnwrap(UIGraphicsImageRenderer(size: size, format: format).image { window.layer.render(in: $0.cgContext) }.cgImage)
+        #else
         let renderer = ImageRenderer(content: page)
         renderer.scale = 2
         return try XCTUnwrap(renderer.cgImage)
+        #endif
     }
 
     private func pixels(_ image: CGImage) -> [UInt8] {
@@ -78,6 +94,9 @@ final class RenderTests: XCTestCase {
             folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
                 .appendingPathComponent("ci-images")
         }
+        #if os(iOS)
+        let name = "iphone-" + name
+        #endif
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appendingPathComponent(name + ".png")
         if let target = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) {
@@ -108,7 +127,9 @@ final class RenderTests: XCTestCase {
         save(large, "paused-large-text")
         XCTAssertNotEqual(pixels(light), pixels(dark))
         XCTAssertGreaterThan(distinctColors(dark), 6)
+        #if os(iOS)
         XCTAssertGreaterThan(large.height, light.height, "큰 글자에서는 더 길어진다")
+        #endif
     }
 
     func testCustomStyleChangesTheColors() throws {

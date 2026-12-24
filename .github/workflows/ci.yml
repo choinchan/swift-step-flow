@@ -26,6 +26,24 @@ jobs:
           path: ci-images/*.png
           if-no-files-found: warn
 
+  iphone:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: 테스트 (아이폰 시뮬레이터)
+        run: |
+          id=$(xcrun simctl list devices available | grep -m1 'iPhone' | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          xcodebuild test -scheme swift-step-flow-Package -destination "id=$id" -derivedDataPath build | grep -E "error:|Test Case.*(passed|failed)|\*\* TEST" 
+          exit ${PIPESTATUS[0]}
+      - name: 화면 그림 올리기
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stepflow-iphone-images
+          path: ci-images/iphone-*.png
+          if-no-files-found: warn
+
   linux:
     runs-on: ubuntu-latest
     timeout-minutes: 15
