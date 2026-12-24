@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: 버전 확인
+        run: swift --version
+      - name: 테스트 (상태 기계와 화면 그림)
+        run: swift test
+      - name: 화면 그림 올리기
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stepflow-ui-images
+          path: ci-images/*.png
+          if-no-files-found: warn
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: swift:6.0
+    steps:
+      - uses: actions/checkout@v4
+      - name: 테스트 (StepFlow 만)
+        run: swift test
