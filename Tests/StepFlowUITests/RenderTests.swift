@@ -49,6 +49,7 @@ final class RenderTests: XCTestCase {
         #if os(iOS)
         let host = UIHostingController(rootView: page)
         host.overrideUserInterfaceStyle = dark ? .dark : .light
+        if #available(iOS 16.4, *) { host.safeAreaRegions = [] }   // 창 위쪽 여백 때문에 아래가 잘려 찍히지 않게
         let size = host.sizeThatFits(in: CGSize(width: 390, height: 10_000))
         let window = UIWindow(frame: CGRect(origin: .zero, size: size))
         window.rootViewController = host

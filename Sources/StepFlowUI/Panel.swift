@@ -106,11 +106,17 @@ struct PausedPanel: View {
                     .padding(6)
                     .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
             }
-            HStack(spacing: 16) {
-                Button(editing ? labels.close : labels.editPrevious) { editing.toggle() }
-                if edited != nil { Button(labels.undoEdit) { edited = nil } }
-                Spacer()
-                Button(labels.endHere) { actions.stop() }
+            // 큰 글자에서는 글이 잘리지 않게 세로로 쌓는다
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    editButtons
+                    Spacer()
+                    endButton
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    editButtons
+                    endButton
+                }
             }
             .font(.subheadline)
             .foregroundStyle(style.accent)
@@ -120,6 +126,16 @@ struct PausedPanel: View {
             }
             MainButton(labels.next) { actions.next(index, edited, extra) }
         }
+    }
+
+    @ViewBuilder
+    private var editButtons: some View {
+        Button(editing ? labels.close : labels.editPrevious) { editing.toggle() }
+        if edited != nil { Button(labels.undoEdit) { edited = nil } }
+    }
+
+    private var endButton: some View {
+        Button(labels.endHere) { actions.stop() }
     }
 }
 
