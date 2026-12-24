@@ -7,10 +7,7 @@ struct ActionPanel: View {
     @Environment(\.stepFlowLabels) private var labels
     let snapshot: FlowSnapshot
     let actions: StepFlowActions
-
-    @State private var extra = ""
-    @State private var editing = false
-    @State private var edited: [Int: String] = [:]
+    var rejection: Rejection? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -25,30 +22,50 @@ struct ActionPanel: View {
     private var content: some View {
         switch snapshot.state {
         case .ready:
-            modeToggle
-            main(labels.start) { actions.start() }
+            ModeToggle(snapshot: snapshot, actions: actions)
+            MainButton(labels.start) { actions.start() }
         case .running:
             Button(labels.stop) { actions.stop() }.foregroundStyle(style.accent)
         case .paused:
-            if let index = snapshot.nextIndex { paused(index) }
+            if let index = snapshot.nextIndex {
+                PausedPanel(snapshot: snapshot, index: index, actions: actions, rejection: rejection).id(index)
+            }
         case .stopped, .failed:
-            main(labels.resume) { actions.resume() }
+            MainButton(labels.resume) { actions.resume() }
         case .finished:
             Text(verbatim: labels.allDone).font(.callout).foregroundStyle(style.text)
         case .refused:
             Text(verbatim: labels.refused).font(.callout).foregroundStyle(style.danger)
         }
     }
+}
 
-    private var modeToggle: some View {
+struct ModeToggle: View {
+    @Environment(\.stepFlowStyle) private var style
+    @Environment(\.stepFlowLabels) private var labels
+    let snapshot: FlowSnapshot
+    let actions: StepFlowActions
+
+    var body: some View {
         Toggle(labels.pauseEachStep, isOn: Binding(
             get: { snapshot.mode == .confirm },
             set: { actions.setMode($0 ? .confirm : .auto) }))
             .font(.callout)
             .foregroundStyle(style.text)
     }
+}
 
-    private func main(_ title: String, _ action: @escaping () -> Void) -> some View {
+struct MainButton: View {
+    @Environment(\.stepFlowStyle) private var style
+    let title: String
+    let action: () -> Void
+
+    init(_ title: String, _ action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
+
+    var body: some View {
         Button(action: action) {
             Text(verbatim: title)
                 .font(.headline)
@@ -58,38 +75,50 @@ struct ActionPanel: View {
         }
         .buttonStyle(.plain)
     }
+}
 
-    @ViewBuilder
-    private func paused(_ index: Int) -> some View {
-        let before = index - 1
-        let original = snapshot.steps[before].result ?? ""
-        Text(verbatim: labels.upcoming(index + 1, snapshot.steps[index].title))
-            .font(.headline)
-            .foregroundStyle(style.text)
-        TextField(labels.extraPlaceholder, text: $extra, axis: .vertical)
-            .lineLimit(1...4)
-            .padding(10)
-            .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-        if editing {
-            TextEditor(text: Binding(get: { edited[before] ?? original }, set: { edited[before] = $0 }))
-                .frame(minHeight: 120)
-                .padding(6)
+/// 확인을 기다릴 때의 판. 쓰던 글은 이 화면이 가지고 있어서, 거절되면 그대로 남고 단계가 넘어가면 함께 사라진다
+struct PausedPanel: View {
+    @Environment(\.stepFlowStyle) private var style
+    @Environment(\.stepFlowLabels) private var labels
+    let snapshot: FlowSnapshot
+    let index: Int
+    let actions: StepFlowActions
+    let rejection: Rejection?
+
+    @State private var extra = ""
+    @State private var editing = false
+    @State private var edited: String?
+
+    var body: some View {
+        let original = snapshot.steps[index - 1].result ?? ""
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: labels.upcoming(index + 1, snapshot.steps[index].title))
+                .font(.headline)
+                .foregroundStyle(style.text)
+            TextField(labels.extraPlaceholder, text: $extra, axis: .vertical)
+                .lineLimit(1...4)
+                .padding(10)
                 .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-        }
-        HStack(spacing: 16) {
-            Button(editing ? labels.close : labels.editPrevious) { editing.toggle() }
-            if edited[before] != nil { Button(labels.undoEdit) { edited[before] = nil } }
-            Spacer()
-            Button(labels.endHere) { actions.stop() }
-        }
-        .font(.subheadline)
-        .foregroundStyle(style.accent)
-        modeToggle
-        main(labels.next) {
-            actions.next(edited[before], extra)
-            extra = ""
-            edited = [:]
-            editing = false
+            if editing {
+                TextEditor(text: Binding(get: { edited ?? original }, set: { edited = $0 }))
+                    .frame(minHeight: 120)
+                    .padding(6)
+                    .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+            }
+            HStack(spacing: 16) {
+                Button(editing ? labels.close : labels.editPrevious) { editing.toggle() }
+                if edited != nil { Button(labels.undoEdit) { edited = nil } }
+                Spacer()
+                Button(labels.endHere) { actions.stop() }
+            }
+            .font(.subheadline)
+            .foregroundStyle(style.accent)
+            ModeToggle(snapshot: snapshot, actions: actions)
+            if let rejection, let words = labels.rejected(rejection) {
+                Text(verbatim: words).font(.footnote).foregroundStyle(style.danger)
+            }
+            MainButton(labels.next) { actions.next(index, edited, extra) }
         }
     }
 }
@@ -98,11 +127,13 @@ struct ActionPanel: View {
 public struct StepFlowView: View {
     private let snapshot: FlowSnapshot
     private let actions: StepFlowActions
+    private let rejection: Rejection?
 
     /// 저장해 둔 값과 단추 동작만으로 그린다(StepFlow 없이도 쓸 수 있다)
-    public init(snapshot: FlowSnapshot, actions: StepFlowActions = StepFlowActions()) {
+    public init(snapshot: FlowSnapshot, actions: StepFlowActions = StepFlowActions(), rejection: Rejection? = nil) {
         self.snapshot = snapshot
         self.actions = actions
+        self.rejection = rejection
     }
 
     public var body: some View {
@@ -110,7 +141,7 @@ public struct StepFlowView: View {
             ScrollView {
                 StepListView(snapshot: snapshot, actions: actions).padding(16)
             }
-            ActionPanel(snapshot: snapshot, actions: actions).padding(12)
+            ActionPanel(snapshot: snapshot, actions: actions, rejection: rejection).padding(12)
         }
     }
 }
@@ -123,6 +154,6 @@ public struct StepFlowLiveView: View {
     public init(store: StepFlowStore) { self.store = store }
 
     public var body: some View {
-        StepFlowView(snapshot: store.snapshot, actions: store.actions)
+        StepFlowView(snapshot: store.snapshot, actions: store.actions, rejection: store.rejection)
     }
 }

@@ -34,6 +34,11 @@ public actor StepFlow {
         self.executor = executor
     }
 
+    /// 흐름이 사라지면 듣고 있던 쪽의 for await 도 끝난다
+    deinit {
+        for continuation in listeners.values { continuation.finish() }
+    }
+
     // MARK: 읽기
 
     public func snapshot() -> FlowSnapshot { snap }

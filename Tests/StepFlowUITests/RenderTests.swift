@@ -124,6 +124,31 @@ final class RenderTests: XCTestCase {
         XCTAssertNotEqual(pixels(try XCTUnwrap(plain.cgImage)), pixels(try XCTUnwrap(styled.cgImage)))
     }
 
+    func testRejectionWordsShowOnlyWhenThePersonCanFixIt() throws {
+        let labels = StepFlowLabels()
+        XCTAssertNotNil(labels.rejected(.emptyHandoff))
+        XCTAssertNotNil(labels.rejected(.tooLong))
+        XCTAssertNil(labels.rejected(.stale(expected: 1, actual: 2)))
+        XCTAssertNil(labels.rejected(.notAllowed(.running)))
+    }
+
+    /// 화면의 '다음'은 그릴 때의 번호를 보낸다. 화면이 새로 그려지기 전에 두 번 눌러도 한 단계만 간다
+    func testTwoQuickPressesThroughTheStoreMoveOneStep() async throws {
+        let flow = try StepFlow(request: "부탁", steps: [StepSpec("설계"), StepSpec("실행"), StepSpec("검토")],
+                                executor: ClosureExecutor { .done("결과\($0.index)") })
+        await flow.start()
+        let store = StepFlowStore(flow: flow, initial: await flow.snapshot())
+        let shown = try XCTUnwrap(store.snapshot.nextIndex)
+        store.actions.next(shown, "고친 글", nil)
+        for _ in 0..<500 where store.snapshot.nextIndex != 2 { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(store.snapshot.nextIndex, 2)
+        store.actions.next(shown, "고친 글", nil)
+        for _ in 0..<500 where store.rejection == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(store.rejection, .stale(expected: 1, actual: 2))
+        XCTAssertEqual(store.snapshot.nextIndex, 2)
+        XCTAssertNil(store.snapshot.steps[1].handoff)
+    }
+
     func testPanelFollowsState() {
         // 단추 글은 상태마다 다르다: 읽기 쉬운 이름으로 확인한다
         XCTAssertEqual(pausedSnap.nextIndex, 1)

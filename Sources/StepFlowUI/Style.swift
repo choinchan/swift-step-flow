@@ -1,4 +1,5 @@
 import SwiftUI
+import StepFlow
 
 /// 색. 모두 밖에서 바꿀 수 있고, 기본값은 라이트·다크에 맞춰 바뀌는 시스템 색이다
 public struct StepFlowStyle {
@@ -50,10 +51,21 @@ public struct StepFlowLabels {
     public var extraPlaceholder = "덧붙일 말 (안 써도 돼요)"
     public var pauseEachStep = "단계마다 멈추기"
     public var allDone = "모든 단계가 끝났어요"
+    public var emptyEdit = "고친 글이 비었어요. 지우려면 원래대로를 누르세요"
+    public var tooLong = "글이 너무 길어요. 줄여서 다시 눌러 주세요"
     public var upcoming: (_ number: Int, _ title: String) -> String = { "다음은 \($0)단계 \($1)" }
     public var stepName: (_ number: Int, _ title: String) -> String = { "\($0). \($1)" }
 
     public init() {}
+
+    /// 거절된 까닭 가운데 사람이 고칠 수 있는 것만 글로 알린다. 이미 넘어간 단계를 한 번 더 누른 것은 화면이 곧 바뀌므로 말하지 않는다
+    func rejected(_ why: Rejection) -> String? {
+        switch why {
+        case .emptyHandoff: return emptyEdit
+        case .tooLong: return tooLong
+        case .notAllowed, .stale, .badIndex: return nil
+        }
+    }
 
     public static var english: StepFlowLabels {
         var l = StepFlowLabels()
@@ -79,6 +91,8 @@ public struct StepFlowLabels {
         l.extraPlaceholder = "Add a note (optional)"
         l.pauseEachStep = "Pause after each step"
         l.allDone = "All steps are done"
+        l.emptyEdit = "Your edit is empty. Use Undo edit to go back"
+        l.tooLong = "This text is too long. Shorten it and try again"
         l.upcoming = { "Next: step \($0), \($1)" }
         l.stepName = { "\($0). \($1)" }
         return l

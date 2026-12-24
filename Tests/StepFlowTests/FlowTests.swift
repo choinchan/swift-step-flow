@@ -360,6 +360,35 @@ final class FlowTests: XCTestCase {
 
     // MARK: 알림
 
+    /// 첫 누름으로 단계가 넘어가 다시 멈춘 뒤에야 두 번째 누름이 닿아도, 그때 보던 번호라서 거절된다
+    func testALateSecondPressDoesNotSkipAStep() async throws {
+        let executor = Scripted()
+        let flow = try StepFlow(request: "부탁", steps: steps(3), executor: executor)
+        await flow.start()
+        let before = await flow.snapshot()
+        let shown = try XCTUnwrap(before.nextIndex)
+        let first = await flow.next(expecting: shown, handoff: "고친 글")
+        let second = await flow.next(expecting: shown, handoff: "고친 글")
+        XCTAssertEqual(first, .accepted)
+        XCTAssertEqual(second, .rejected(.stale(expected: 1, actual: 2)))
+        let snap = await flow.snapshot()
+        XCTAssertEqual(snap.state, .paused)
+        XCTAssertNil(snap.steps[1].handoff, "1단계용으로 고친 글이 2단계에 붙으면 안 된다")
+        XCTAssertEqual(executor.inputs.count, 2)
+    }
+
+    func testListenersEndWhenTheFlowIsGone() async throws {
+        var flow: StepFlow? = try StepFlow(request: "부탁", steps: steps(1), executor: Scripted())
+        let stream = await flow!.updates()
+        flow = nil
+        let ended = expectation(description: "for await 가 끝난다")
+        Task {
+            for await _ in stream {}
+            ended.fulfill()
+        }
+        await fulfillment(of: [ended], timeout: 5)
+    }
+
     func testUpdatesReportEachStateChange() async throws {
         let (flow, _) = try makeFlow(2)
         let stream = await flow.updates()
