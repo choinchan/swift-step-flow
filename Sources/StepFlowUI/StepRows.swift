@@ -34,6 +34,11 @@ func peekText(_ text: String) -> String {
         .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
 }
 
+/// 덧붙일 말이 길이 제한을 넘었나. StepFlow 가 거절하는 기준(앞뒤 공백을 뺀 글자 수)과 같다
+func extraIsTooLong(_ words: String) -> Bool {
+    words.trimmingCharacters(in: .whitespacesAndNewlines).count > FlowLimits.extraLimit
+}
+
 /// 단계 목록. 접기·펴기와 '이 단계부터 다시'를 가졌다
 struct StepListView: View {
     @Environment(\.stepFlowStyle) private var style
@@ -105,7 +110,7 @@ struct StepListView: View {
             }
             if step.handoff != nil { Text(verbatim: labels.edited).font(.footnote).foregroundStyle(style.secondary) }
             buttons(step, open: open)
-            if redoing == step.index { redoBox(step) }
+            if redoing == step.index, snapshot.canRedo(at: step.index) { redoBox(step) }
         case .running:
             HStack(spacing: 8) {
                 ProgressView()
@@ -137,12 +142,15 @@ struct StepListView: View {
         .foregroundStyle(style.accent)
     }
 
+    /// 너무 긴 글은 누르기 전에 막는다. 누르면 칸이 닫혀서, 거절된 뒤에는 쓴 글을 돌려줄 수 없다
     private func redoBox(_ step: StepRecord) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let tooLong = extraIsTooLong(redoWords)
+        return VStack(alignment: .leading, spacing: 8) {
             TextField(labels.extraPlaceholder, text: $redoWords, axis: .vertical)
                 .lineLimit(1...4)
                 .padding(10)
                 .background(style.surface, in: RoundedRectangle(cornerRadius: 10))
+            if tooLong { Text(verbatim: labels.tooLong).font(.footnote).foregroundStyle(style.danger) }
             HStack(spacing: 16) {
                 Button(labels.redoNow) {
                     actions.redo(step.index, redoWords)
@@ -150,6 +158,8 @@ struct StepListView: View {
                     opened = [:]
                 }
                 .fontWeight(.medium)
+                .foregroundStyle(tooLong ? style.secondary : style.accent)
+                .disabled(tooLong)
                 Button(labels.cancel) { redoing = nil }
             }
             .font(.subheadline)

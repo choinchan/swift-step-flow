@@ -154,6 +154,21 @@ final class RenderTests: XCTestCase {
         XCTAssertNil(labels.rejected(.notAllowed(.running)))
     }
 
+    /// '이 단계부터 다시' 단추를 막는 기준이 흐름이 거절하는 기준과 같아야, 쓴 글이 거절로 사라지지 않는다
+    func testRedoNoteLimitMatchesTheFlow() async throws {
+        let limit = FlowLimits.extraLimit
+        let flow = try StepFlow(request: "부탁", steps: [StepSpec("설계"), StepSpec("실행")],
+                                executor: ClosureExecutor { .done("결과\($0.index)") })
+        await flow.start()
+        for (words, tooLong) in [("", false), (String(repeating: "가", count: limit), false),
+                                 (" \n" + String(repeating: "가", count: limit) + " ", false),
+                                 (String(repeating: "가", count: limit + 1), true)] {
+            XCTAssertEqual(extraIsTooLong(words), tooLong)
+            let answer = await flow.redo(from: 0, extra: words)
+            XCTAssertEqual(answer, tooLong ? .rejected(.tooLong) : .accepted)
+        }
+    }
+
     /// 화면의 '다음'은 그릴 때의 번호를 보낸다. 화면이 새로 그려지기 전에 두 번 눌러도 한 단계만 간다
     func testTwoQuickPressesThroughTheStoreMoveOneStep() async throws {
         let flow = try StepFlow(request: "부탁", steps: [StepSpec("설계"), StepSpec("실행"), StepSpec("검토")],
